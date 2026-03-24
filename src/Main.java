@@ -1,83 +1,91 @@
 import java.util.*;
 
-// Represents an optional service
-class Service {
-    private String name;
-    private double price;
-
-    public Service(String name, double price) {
-        this.name = name;
-        this.price = price;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public double getPrice() {
-        return price;
-    }
-
-    @Override
-    public String toString() {
-        return name + " (₹" + price + ")";
-    }
-}
-
-// Manages add-on services for reservations
-class AddOnServiceManager {
-    private Map<String, List<Service>> reservationServices;
-
-    public AddOnServiceManager() {
-        reservationServices = new HashMap<>();
-    }
-
-    // Add a service to a reservation
-    public void addService(String reservationId, Service service) {
-        reservationServices
-                .computeIfAbsent(reservationId, k -> new ArrayList<>())
-                .add(service);
-    }
-
-    // Get all services for a reservation
-    public List<Service> getServices(String reservationId) {
-        return reservationServices.getOrDefault(reservationId, new ArrayList<>());
-    }
-
-    // Calculate total cost of services
-    public double calculateTotalServiceCost(String reservationId) {
-        double total = 0;
-        List<Service> services = reservationServices.getOrDefault(reservationId, new ArrayList<>());
-
-        for (Service service : services) {
-            total += service.getPrice();
-        }
-        return total;
-    }
-}
-
-// Represents a basic reservation (core booking remains unchanged)
+// Reservation class (same core model, unchanged)
 class Reservation {
     private String reservationId;
     private String guestName;
-    private double baseCost;
+    private double totalCost;
 
-    public Reservation(String reservationId, String guestName, double baseCost) {
+    public Reservation(String reservationId, String guestName, double totalCost) {
         this.reservationId = reservationId;
         this.guestName = guestName;
-        this.baseCost = baseCost;
+        this.totalCost = totalCost;
     }
 
     public String getReservationId() {
         return reservationId;
     }
 
-    public double getBaseCost() {
-        return baseCost;
-    }
-
     public String getGuestName() {
         return guestName;
+    }
+
+    public double getTotalCost() {
+        return totalCost;
+    }
+
+    @Override
+    public String toString() {
+        return "Reservation ID: " + reservationId +
+                ", Guest: " + guestName +
+                ", Total Cost: ₹" + totalCost;
+    }
+}
+
+// Booking History (stores confirmed reservations)
+class BookingHistory {
+    private List<Reservation> confirmedBookings;
+
+    public BookingHistory() {
+        confirmedBookings = new ArrayList<>();
+    }
+
+    // Add confirmed reservation
+    public void addReservation(Reservation reservation) {
+        confirmedBookings.add(reservation);
+    }
+
+    // Retrieve all bookings (read-only copy for safety)
+    public List<Reservation> getAllReservations() {
+        return new ArrayList<>(confirmedBookings);
+    }
+}
+
+// Reporting Service (separate from storage)
+class BookingReportService {
+
+    // Print all bookings
+    public void printAllBookings(List<Reservation> reservations) {
+        System.out.println("=== Booking History ===");
+        for (Reservation r : reservations) {
+            System.out.println(r);
+        }
+    }
+
+    // Generate summary report
+    public void generateSummaryReport(List<Reservation> reservations) {
+        int totalBookings = reservations.size();
+        double totalRevenue = 0;
+
+        for (Reservation r : reservations) {
+            totalRevenue += r.getTotalCost();
+        }
+
+        System.out.println("\n=== Summary Report ===");
+        System.out.println("Total Bookings: " + totalBookings);
+        System.out.println("Total Revenue: ₹" + totalRevenue);
+    }
+
+    // Find booking by ID
+    public void findBookingById(List<Reservation> reservations, String id) {
+        for (Reservation r : reservations) {
+            if (r.getReservationId().equals(id)) {
+                System.out.println("\nBooking Found:");
+                System.out.println(r);
+                return;
+            }
+        }
+        System.out.println("\nBooking not found for ID: " + id);
     }
 }
 
@@ -85,34 +93,26 @@ class Reservation {
 public class HotelBookingSystem {
     public static void main(String[] args) {
 
-        // Create reservation (core system)
-        Reservation reservation = new Reservation("R101", "John Doe", 5000);
+        // Booking history and reporting service
+        BookingHistory history = new BookingHistory();
+        BookingReportService reportService = new BookingReportService();
 
-        // Create service manager
-        AddOnServiceManager serviceManager = new AddOnServiceManager();
+        // Simulating confirmed bookings
+        Reservation r1 = new Reservation("R101", "Alice", 7000);
+        Reservation r2 = new Reservation("R102", "Bob", 5000);
+        Reservation r3 = new Reservation("R103", "Charlie", 8500);
 
-        // Create services
-        Service breakfast = new Service("Breakfast", 500);
-        Service spa = new Service("Spa", 1500);
-        Service airportPickup = new Service("Airport Pickup", 800);
+        // Flow: confirmed bookings added to history
+        history.addReservation(r1);
+        history.addReservation(r2);
+        history.addReservation(r3);
 
-        // Guest selects services
-        serviceManager.addService(reservation.getReservationId(), breakfast);
-        serviceManager.addService(reservation.getReservationId(), spa);
-        serviceManager.addService(reservation.getReservationId(), airportPickup);
+        // Admin retrieves booking history
+        List<Reservation> bookings = history.getAllReservations();
 
-        // Display selected services
-        System.out.println("Services for Reservation ID: " + reservation.getReservationId());
-        for (Service service : serviceManager.getServices(reservation.getReservationId())) {
-            System.out.println("- " + service);
-        }
-
-        // Calculate total cost
-        double serviceCost = serviceManager.calculateTotalServiceCost(reservation.getReservationId());
-        double totalCost = reservation.getBaseCost() + serviceCost;
-
-        System.out.println("\nBase Cost: ₹" + reservation.getBaseCost());
-        System.out.println("Add-On Cost: ₹" + serviceCost);
-        System.out.println("Total Cost: ₹" + totalCost);
+        // Generate reports
+        reportService.printAllBookings(bookings);
+        reportService.generateSummaryReport(bookings);
+        reportService.findBookingById(bookings, "R102");
     }
 }
