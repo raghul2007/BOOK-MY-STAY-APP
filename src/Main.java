@@ -1,126 +1,105 @@
 import java.util.*;
 
+// Main Class
 public class BookingSystem {
 
-    // Inventory (Room Type -> Available Count)
+    // Shared Inventory (Room Type -> Available Count)
     private static Map<String, Integer> inventory = new HashMap<>();
 
-    // Booking storage (Booking ID -> Room Type)
-    private static Map<String, String> bookings = new HashMap<>();
+    // Shared Booking Queue
+    private static Queue<String> bookingQueue = new LinkedList<>();
 
-    // Rollback stack (stores released room IDs)
-    private static Stack<String> rollbackStack = new Stack<>();
+    // Lock object for synchronization
+    private static final Object lock = new Object();
 
     // Initialize inventory
     static {
-        inventory.put("Standard", 10);
-        inventory.put("Deluxe", 5);
-        inventory.put("Suite", 2);
+        inventory.put("Standard", 2);
+        inventory.put("Deluxe", 2);
     }
 
-    // Custom Exception
-    static class BookingException extends Exception {
-        public BookingException(String message) {
-            super(message);
+    // Add booking request (Producer)
+    public static void addBookingRequest(String request) {
+        synchronized (bookingQueue) {
+            bookingQueue.add(request);
+            System.out.println("Request added: " + request);
         }
     }
 
-    // BOOK ROOM
-    public static void bookRoom(String bookingId, String roomType) {
-        try {
-            if (!inventory.containsKey(roomType)) {
-                throw new BookingException("Invalid room type.");
+    // Process booking request (Consumer - Thread)
+    static class BookingProcessor extends Thread {
+
+        public void run() {
+            while (true) {
+                String request;
+
+                // Get request safely
+                synchronized (bookingQueue) {
+                    if (bookingQueue.isEmpty()) {
+                        break;
+                    }
+                    request = bookingQueue.poll();
+                }
+
+                processRequest(request);
             }
+        }
 
-            int available = inventory.get(roomType);
+        private void processRequest(String request) {
+            String[] parts = request.split("-");
+            String bookingId = parts[0];
+            String roomType = parts[1];
 
-            if (available <= 0) {
-                throw new BookingException("No rooms available.");
+            // Critical Section (Inventory update)
+            synchronized (lock) {
+                int available = inventory.getOrDefault(roomType, 0);
+
+                if (available > 0) {
+                    inventory.put(roomType, available - 1);
+                    System.out.println(Thread.currentThread().getName() +
+                            " booked " + roomType + " for " + bookingId);
+                } else {
+                    System.out.println(Thread.currentThread().getName() +
+                            " failed for " + bookingId + " (No rooms available)");
+                }
             }
-
-            // Allocate room
-            inventory.put(roomType, available - 1);
-            bookings.put(bookingId, roomType);
-
-            System.out.println("Booking confirmed: " + bookingId + " (" + roomType + ")");
-
-        } catch (BookingException e) {
-            System.out.println("Booking failed: " + e.getMessage());
         }
     }
 
-    // CANCEL BOOKING (ROLLBACK)
-    public static void cancelBooking(String bookingId) {
-        try {
-            // Validate booking exists
-            if (!bookings.containsKey(bookingId)) {
-                throw new BookingException("Booking does not exist or already cancelled.");
-            }
-
-            // Get room type
-            String roomType = bookings.get(bookingId);
-
-            // Step 1: Push to rollback stack (LIFO)
-            rollbackStack.push(bookingId);
-
-            // Step 2: Restore inventory
-            inventory.put(roomType, inventory.get(roomType) + 1);
-
-            // Step 3: Remove booking
-            bookings.remove(bookingId);
-
-            System.out.println("Booking cancelled: " + bookingId);
-
-        } catch (BookingException e) {
-            System.out.println("Cancellation failed: " + e.getMessage());
-        }
-    }
-
-    // DISPLAY INVENTORY
+    // Display final inventory
     public static void displayInventory() {
-        System.out.println("\nCurrent Inventory:");
+        System.out.println("\nFinal Inventory:");
         for (Map.Entry<String, Integer> entry : inventory.entrySet()) {
             System.out.println(entry.getKey() + " -> " + entry.getValue());
         }
     }
 
-    // DISPLAY BOOKINGS
-    public static void displayBookings() {
-        System.out.println("\nActive Bookings:");
-        if (bookings.isEmpty()) {
-            System.out.println("No active bookings.");
-        } else {
-            for (Map.Entry<String, String> entry : bookings.entrySet()) {
-                System.out.println(entry.getKey() + " -> " + entry.getValue());
-            }
-        }
-    }
+    // Main Method
+    public static void main(String[] args) throws InterruptedException {
 
-    // DISPLAY ROLLBACK STACK
-    public static void displayRollbackStack() {
-        System.out.println("\nRollback Stack (Recent Cancellations): " + rollbackStack);
-    }
+        // Simulate multiple booking requests
+        addBookingRequest("B1-Deluxe");
+        addBookingRequest("B2-Deluxe");
+        addBookingRequest("B3-Deluxe");
+        addBookingRequest("B4-Standard");
+        addBookingRequest("B5-Standard");
 
-    // MAIN METHOD
-    public static void main(String[] args) {
+        // Create multiple threads (Guests)
+        Thread t1 = new BookingProcessor();
+        Thread t2 = new BookingProcessor();
+        Thread t3 = new BookingProcessor();
 
+        // Start threads
+        t1.start();
+        t2.start();
+        t3.start();
+
+        // Wait for completion
+        t1.join();
+        t2.join();
+        t3.join();
+
+        // Show final state
         displayInventory();
-
-        // Create bookings
-        bookRoom("B101", "Deluxe");
-        bookRoom("B102", "Suite");
-
-        displayBookings();
-        displayInventory();
-
-        // Cancel booking
-        cancelBooking("B101");
-
-        // Invalid cancellation
-        cancelBooking("B999");
-
-        displayBookings();
-        displayInventory();
-        displayRollbackStack();
     }
 }
