@@ -1,105 +1,107 @@
+import java.io.*;
 import java.util.*;
 
-// Main Class
-public class BookingSystem {
+public class BookingSystem implements Serializable {
 
-    // Shared Inventory (Room Type -> Available Count)
-    private static Map<String, Integer> inventory = new HashMap<>();
+    // Inventory and bookings (state)
+    private Map<String, Integer> inventory;
+    private Map<String, String> bookings;
 
-    // Shared Booking Queue
-    private static Queue<String> bookingQueue = new LinkedList<>();
+    // File for persistence
+    private static final String FILE_NAME = "system_state.ser";
 
-    // Lock object for synchronization
-    private static final Object lock = new Object();
+    // Constructor
+    public BookingSystem() {
+        inventory = new HashMap<>();
+        bookings = new HashMap<>();
 
-    // Initialize inventory
-    static {
-        inventory.put("Standard", 2);
-        inventory.put("Deluxe", 2);
+        inventory.put("Standard", 10);
+        inventory.put("Deluxe", 5);
+        inventory.put("Suite", 2);
     }
 
-    // Add booking request (Producer)
-    public static void addBookingRequest(String request) {
-        synchronized (bookingQueue) {
-            bookingQueue.add(request);
-            System.out.println("Request added: " + request);
+    // BOOK ROOM
+    public void bookRoom(String bookingId, String roomType) {
+        if (!inventory.containsKey(roomType)) {
+            System.out.println("Invalid room type.");
+            return;
         }
+
+        int available = inventory.get(roomType);
+
+        if (available <= 0) {
+            System.out.println("No rooms available.");
+            return;
+        }
+
+        inventory.put(roomType, available - 1);
+        bookings.put(bookingId, roomType);
+
+        System.out.println("Booking confirmed: " + bookingId);
     }
 
-    // Process booking request (Consumer - Thread)
-    static class BookingProcessor extends Thread {
-
-        public void run() {
-            while (true) {
-                String request;
-
-                // Get request safely
-                synchronized (bookingQueue) {
-                    if (bookingQueue.isEmpty()) {
-                        break;
-                    }
-                    request = bookingQueue.poll();
-                }
-
-                processRequest(request);
-            }
+    // DISPLAY STATE
+    public void displayState() {
+        System.out.println("\nInventory:");
+        for (Map.Entry<String, Integer> e : inventory.entrySet()) {
+            System.out.println(e.getKey() + " -> " + e.getValue());
         }
 
-        private void processRequest(String request) {
-            String[] parts = request.split("-");
-            String bookingId = parts[0];
-            String roomType = parts[1];
-
-            // Critical Section (Inventory update)
-            synchronized (lock) {
-                int available = inventory.getOrDefault(roomType, 0);
-
-                if (available > 0) {
-                    inventory.put(roomType, available - 1);
-                    System.out.println(Thread.currentThread().getName() +
-                            " booked " + roomType + " for " + bookingId);
-                } else {
-                    System.out.println(Thread.currentThread().getName() +
-                            " failed for " + bookingId + " (No rooms available)");
-                }
+        System.out.println("\nBookings:");
+        if (bookings.isEmpty()) {
+            System.out.println("No bookings.");
+        } else {
+            for (Map.Entry<String, String> e : bookings.entrySet()) {
+                System.out.println(e.getKey() + " -> " + e.getValue());
             }
         }
     }
 
-    // Display final inventory
-    public static void displayInventory() {
-        System.out.println("\nFinal Inventory:");
-        for (Map.Entry<String, Integer> entry : inventory.entrySet()) {
-            System.out.println(entry.getKey() + " -> " + entry.getValue());
+    // SAVE STATE (Serialization)
+    public void saveState() {
+        try (ObjectOutputStream oos =
+                     new ObjectOutputStream(new FileOutputStream(FILE_NAME))) {
+
+            oos.writeObject(this);
+            System.out.println("\nState saved successfully.");
+
+        } catch (IOException e) {
+            System.out.println("Error saving state: " + e.getMessage());
         }
     }
 
-    // Main Method
-    public static void main(String[] args) throws InterruptedException {
+    // LOAD STATE (Deserialization)
+    public static BookingSystem loadState() {
+        try (ObjectInputStream ois =
+                     new ObjectInputStream(new FileInputStream(FILE_NAME))) {
 
-        // Simulate multiple booking requests
-        addBookingRequest("B1-Deluxe");
-        addBookingRequest("B2-Deluxe");
-        addBookingRequest("B3-Deluxe");
-        addBookingRequest("B4-Standard");
-        addBookingRequest("B5-Standard");
+            BookingSystem system = (BookingSystem) ois.readObject();
+            System.out.println("State loaded successfully.");
+            return system;
 
-        // Create multiple threads (Guests)
-        Thread t1 = new BookingProcessor();
-        Thread t2 = new BookingProcessor();
-        Thread t3 = new BookingProcessor();
+        } catch (FileNotFoundException e) {
+            System.out.println("No saved state found. Starting fresh.");
+        } catch (IOException | ClassNotFoundException e) {
+            System.out.println("Error loading state. Starting fresh.");
+        }
 
-        // Start threads
-        t1.start();
-        t2.start();
-        t3.start();
+        return new BookingSystem(); // fallback
+    }
 
-        // Wait for completion
-        t1.join();
-        t2.join();
-        t3.join();
+    // MAIN METHOD
+    public static void main(String[] args) {
 
-        // Show final state
-        displayInventory();
+        // Load previous state (Recovery)
+        BookingSystem system = loadState();
+
+        // Perform operations
+        system.bookRoom("B101", "Deluxe");
+        system.bookRoom("B102", "Suite");
+
+        // Display current state
+        system.displayState();
+
+        // Save state before exit
+        system.saveState();
     }
 }
